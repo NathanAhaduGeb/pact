@@ -1,0 +1,33 @@
+# Minimal Supabase CLI config. Run `supabase init` if you want the full file,
+# then keep these function settings.
+project_id = "ldgr"
+
+[auth]
+site_url = "ldgr://"
+additional_redirect_urls = ["ldgr://**", "exp://**"]
+
+[auth.email]
+enable_signup = true
+otp_length = 6
+
+[auth.external.apple]
+enabled = true
+client_id = "com.ldgr.app"
+secret = "env(SUPABASE_AUTH_EXTERNAL_APPLE_SECRET)"
+
+[auth.external.google]
+enabled = true
+client_id = "env(SUPABASE_AUTH_EXTERNAL_GOOGLE_CLIENT_ID)"
+secret = "env(SUPABASE_AUTH_EXTERNAL_GOOGLE_SECRET)"
+
+# Stripe and the scheduler call these without a user session; they check their own secrets.
+[functions.stripe-webhook]
+verify_jwt = false
+
+[functions.cron]
+verify_jwt = false
+
+# Stripe sends people back through payments?bounce=... without a session; every other
+# action in it checks the user's token itself.
+[functions.payments]
+verify_jwt = false

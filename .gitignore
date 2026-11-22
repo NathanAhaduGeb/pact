@@ -1,0 +1,10 @@
+node_modules/
+.expo/
+dist/
+ios/
+android/
+.env.local
+.env
+*.log
+supabase/.temp/
+supabase/.env
