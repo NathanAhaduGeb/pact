@@ -1,4 +1,4 @@
-// Shared helpers for every ledger edge function.
+// Shared helpers for every pact edge function.
 import { createClient, type SupabaseClient, type User } from 'npm:@supabase/supabase-js@2';
 import Stripe from 'npm:stripe@23';
 
@@ -16,8 +16,10 @@ export function json(body: unknown, status = 200): Response {
 }
 
 export class HttpError extends Error {
-  constructor(public status: number, message: string) {
+  status: number;
+  constructor(status: number, message: string) {
     super(message);
+    this.status = status;
   }
 }
 
@@ -33,9 +35,30 @@ export function adminClient(): SupabaseClient {
   });
 }
 
-export const stripe = new Stripe(env('STRIPE_SECRET_KEY'), {
-  httpClient: Stripe.createFetchHttpClient(),
+// Created on first use, so functions that never touch money (check-in, confirm,
+// push...) still run before a Stripe key is set. A money call without the key fails
+// with "Missing environment variable STRIPE_SECRET_KEY".
+let stripeClient: Stripe | null = null;
+function stripeNow(): Stripe {
+  stripeClient ??= new Stripe(env('STRIPE_SECRET_KEY'), { httpClient: Stripe.createFetchHttpClient() });
+  return stripeClient;
+}
+export const stripe = new Proxy({} as Stripe, {
+  get: (_target, key) => Reflect.get(stripeNow(), key),
 });
+
+// True when the request carries the cron secret. Compared in constant time, so response timing
+// can't be used to guess it a character at a time.
+export function hasCronSecret(req: Request): boolean {
+  const secret = Deno.env.get('CRON_SECRET');
+  const given = req.headers.get('x-cron-secret');
+  if (!secret || !given) return false;
+  const a = new TextEncoder().encode(secret);
+  const b = new TextEncoder().encode(given);
+  let diff = a.length ^ b.length;
+  for (let i = 0; i < a.length; i++) diff |= a[i] ^ (b[i % (b.length || 1)] ?? 0);
+  return diff === 0;
+}
 
 export const CURRENCY = 'usd';
 export const MISTAKE_WINDOW_HOURS = 24;
@@ -77,8 +100,6 @@ export async function getProfile(admin: SupabaseClient, id: string) {
     timezone: string;
     stripe_customer_id: string | null;
     has_payment_method: boolean;
-    stripe_account_id: string | null;
-    payouts_enabled: boolean;
   };
 }
 

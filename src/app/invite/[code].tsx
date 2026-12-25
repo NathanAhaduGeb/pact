@@ -4,9 +4,9 @@ import { useLocalSearchParams, useRouter } from 'expo-router';
 import { Avatar, Button, ErrorText, Loading, Screen, T } from '@/components/ui';
 import { firstName } from '@/lib/format';
 import { PENDING_INVITE_KEY, useSession } from '@/lib/session';
-import { supabase } from '@/lib/supabase';
+import { friendlyError, supabase } from '@/lib/supabase';
 import { color, type Tone } from '@/lib/theme';
-import { useLoad } from '@/lib/useLoad';
+import { must, useLoad } from '@/lib/useLoad';
 
 // Opening someone's invite link.
 export default function AcceptInvite() {
@@ -17,10 +17,9 @@ export default function AcceptInvite() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const { data, loading } = useLoad<{ inviter: string; tone: Tone; accepted: boolean } | null>(async () => {
+  const { data, loading, error: loadError, reload } = useLoad<{ inviter: string; tone: Tone; accepted: boolean } | null>(async () => {
     if (!signedIn) return null;
-    const { data: preview } = await supabase.rpc('invite_preview', { p_code: code });
-    return (preview as { inviter: string; tone: Tone; accepted: boolean } | null) ?? null;
+    return (await must<{ inviter: string; tone: Tone; accepted: boolean } | null>(supabase.rpc('invite_preview', { p_code: code }))) ?? null;
   }, [code, signedIn]);
 
   const accept = async () => {
@@ -29,7 +28,7 @@ export default function AcceptInvite() {
     const { data: inviterId, error: err } = await supabase.rpc('accept_invite', { p_code: code });
     setBusy(false);
     if (err) {
-      setError(err.message);
+      setError(friendlyError(err));
       return;
     }
     router.replace({ pathname: '/partner/[id]', params: { id: inviterId as string } });
@@ -48,14 +47,16 @@ export default function AcceptInvite() {
       <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', gap: 14 }}>
         {data ? <Avatar name={data.inviter} tone={data.tone} size={72} /> : null}
         <T weight="semibold" size={26} style={{ textAlign: 'center', letterSpacing: -0.5 }}>
-          {name ? `${name} wants you to hold them to it` : 'You’ve been invited to ledger'}
+          {name ? `${name} wants you to hold them to it` : 'You’ve been invited to pact'}
         </T>
         <T tone={color.grey} style={{ textAlign: 'center', lineHeight: 22, paddingHorizontal: 12 }}>
           {signedIn
-            ? 'Partners see the commitments each other choose to share, and whether they were kept.'
+            ? 'Friends see the commitments each other choose to share, and whether they were kept.'
             : 'Sign in first, then you’ll be brought back here to accept.'}
         </T>
-        {signedIn && !data ? <ErrorText>That invite link isn’t valid.</ErrorText> : null}
+        {signedIn && !data && !loadError ? <ErrorText>That invite link isn’t valid.</ErrorText> : null}
+        {data?.accepted ? <ErrorText>{`This invite has already been used. Ask ${name} for a new link.`}</ErrorText> : null}
+        <ErrorText onRetry={reload}>{loadError}</ErrorText>
         <ErrorText>{error}</ErrorText>
       </View>
       <View style={{ gap: 10, paddingBottom: 8 }}>

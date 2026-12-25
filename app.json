@@ -1,8 +1,8 @@
 {
   "expo": {
-    "name": "ledger",
-    "slug": "ldgr",
-    "scheme": "ldgr",
+    "name": "pact",
+    "slug": "pact",
+    "scheme": "pact",
     "version": "0.1.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
@@ -10,11 +10,12 @@
     "backgroundColor": "#FAF8F4",
     "ios": {
       "supportsTablet": false,
-      "bundleIdentifier": "com.ldgr.app",
-      "usesAppleSignIn": true
+      "bundleIdentifier": "com.nathangeb.pact",
+      "usesAppleSignIn": true,
+      "infoPlist": {}
     },
     "android": {
-      "package": "com.ldgr.app",
+      "package": "com.nathangeb.pact",
       "adaptiveIcon": {
         "backgroundColor": "#FAF8F4",
         "foregroundImage": "./assets/android-icon-foreground.png",
@@ -29,6 +30,13 @@
       "expo-sqlite",
       "expo-localization",
       "expo-apple-authentication",
+      "./plugins/withStripeFrameworks",
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "pact opens your photos so you can send one in a message."
+        }
+      ],
       [
         "expo-splash-screen",
         {
@@ -40,13 +48,30 @@
       [
         "@stripe/stripe-react-native",
         {
-          "merchantIdentifier": "merchant.com.ldgr.app",
+          "merchantIdentifier": "merchant.com.nathangeb.pact",
           "enableGooglePay": false
+        }
+      ],
+      [
+        "expo-notifications",
+        {
+          "icon": "./assets/notification-icon.png",
+          "color": "#111111"
         }
       ]
     ],
     "experiments": {
       "typedRoutes": false
+    },
+    "extra": {
+      "router": {
+        "asyncRoutes": {
+          "web": true
+        }
+      },
+      "eas": {
+        "projectId": "2397b1f0-19fd-4298-b962-90de1666200b"
+      }
     }
   }
 }

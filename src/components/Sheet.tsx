@@ -1,11 +1,18 @@
 import type { ReactNode } from 'react';
+import type { StyleProp, TextStyle } from 'react-native';
 import { KeyboardAvoidingView, Modal, Platform, Pressable, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { color } from '@/lib/theme';
 import { T } from './ui';
 
 // A bottom sheet on a dimmed background. Tapping outside closes it.
-export function Sheet({ open, onClose, title, children }: { open: boolean; onClose: () => void; title?: string; children: ReactNode }) {
+export function Sheet({ open, onClose, title, titleStyle, children }: {
+  open: boolean;
+  onClose: () => void;
+  title?: string;
+  titleStyle?: StyleProp<TextStyle>;
+  children: ReactNode;
+}) {
   const insets = useSafeAreaInsets();
   return (
     <Modal visible={open} transparent animationType="slide" onRequestClose={onClose}>
@@ -23,7 +30,7 @@ export function Sheet({ open, onClose, title, children }: { open: boolean; onClo
           }}
         >
           <View style={{ alignSelf: 'center', width: 36, height: 5, borderRadius: 3, backgroundColor: color.outline }} />
-          {title ? <T weight="semibold" size={20} style={{ paddingHorizontal: 4 }}>{title}</T> : null}
+          {title ? <T weight="semibold" size={20} style={[{ paddingHorizontal: 4 }, titleStyle]}>{title}</T> : null}
           {children}
         </View>
       </KeyboardAvoidingView>

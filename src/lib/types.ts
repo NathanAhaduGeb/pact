@@ -10,7 +10,9 @@ export interface Profile {
   tone: Tone;
   timezone: string;
   has_payment_method: boolean;
-  payouts_enabled: boolean;
+  push_enabled: boolean;
+  tier: Tier; // badge as of the last settled result
+  tier_seen: Tier; // the badge this person has already been shown
 }
 
 export interface Commitment {
@@ -20,13 +22,18 @@ export interface Commitment {
   start_time: string; // "21:00:00"
   end_time: string;
   repeat_days: number[]; // ISO weekday 1 = Monday ... 7 = Sunday; empty = once
-  once_date: string | null;
+  once_date: string | null; // a one-off's day
+  starts_on: string | null; // a repeating one's first day (null on ones made before dates existed)
   stake_kind: StakeKind;
   stake_cents: number;
   stake_partner: string | null;
   stake_status: StakeStatus;
+  invite_version: string;
   verifier: string | null; // who confirms "kept" for My money
-  punishment: string | null; // what the loser of a duel does
+  duel_mode: 'task' | 'count' | null; // duels: do it, or most wins
+  duel_unit: string | null; // counter duels: what you count ("eggs")
+  duel_side: 'winner' | 'loser' | null; // who gets something, if anything's riding on it
+  duel_terms: string | null; // what they get
   active: boolean;
 }
 
@@ -54,19 +61,17 @@ export interface Stake {
   payer: string;
   amount_cents: number;
   status: 'pending' | 'held' | 'released' | 'captured' | 'refunded' | 'failed' | 'expired';
-  recipient_kind: 'winner' | 'cause' | null;
-  recipient_user: string | null;
-  payable_after: string | null;
-  transfer_status: 'none' | 'pending' | 'paid' | 'blocked';
+  refundable_until: string | null; // until then, correcting the miss refunds it
 }
 
 export interface ActivityItem {
   id: string;
   recipient: string;
   actor: string | null;
-  kind: 'kept' | 'missed' | 'moved' | 'new' | 'msg' | 'badge' | 'money' | 'stake_invite' | 'stake_reply' | 'confirm_request' | 'confirmed' | 'disputed' | 'punishment';
+  kind: 'kept' | 'missed' | 'moved' | 'new' | 'msg' | 'badge' | 'money' | 'stake_invite' | 'stake_reply' | 'confirm_request' | 'confirmed' | 'disputed' | 'duel' | 'circle' | 'edited' | 'edit_request' | 'edit_reply';
   occurrence_id: string | null;
   commitment_id: string | null;
+  circle_id: string | null;
   title: string | null;
   body: string;
   note: string | null;
@@ -83,15 +88,6 @@ export interface Stats {
   tier: Tier;
   next_tier: Tier | null;
   next_threshold: number | null;
-  money_cents: number; // net this month: positive = won back / received, negative = lost
-}
-
-// A row on Today: one occurrence I take part in, with everything the UI needs.
-export interface TodayItem {
-  occurrence: Occurrence;
-  commitment: Commitment;
-  mine: Participant;
-  viewers: string[]; // viewer display names
-  opponent: string | null; // duel opponent display name
-  stakeHeld: boolean;
+  money_cents: number; // charged for misses this month, as a negative number (0 if none)
+  tier_seen: Tier | null; // only for yourself: the badge you've already been shown
 }

@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>You’re invited to pact</title>
+<meta property="og:title" content="Hold me to it on pact">
+<meta property="og:description" content="See the commitments I share, and whether I keep them.">
+<style>
+  :root { color-scheme: only light; }
+  body { margin: 0; min-height: 100vh; box-sizing: border-box; padding: 24px; display: flex; flex-direction: column; justify-content: center; align-items: center; text-align: center; background: #FAF8F4; color: #111; font: 16px/1.5 -apple-system, Roboto, sans-serif; }
+  h1 { font-size: 28px; line-height: 1.2; letter-spacing: -.02em; margin: 0 0 8px; }
+  p { color: #57514A; max-width: 320px; margin: 0 0 24px; }
+  a { display: block; width: 280px; box-sizing: border-box; padding: 15px; margin-bottom: 10px; border-radius: 27px; font-weight: 600; text-decoration: none; background: #6C7C87; color: #FAF8F4; }
+  a.second { background: rgba(17,17,17,.06); color: #111; }
+  [hidden] { display: none; }
+</style>
+</head>
+<body>
+<h1 id="title">You’re invited to pact</h1>
+<p id="text">Get pact first. Then come back to this page and tap “Open in pact” to accept.</p>
+<a id="store" hidden>Get pact</a>
+<a id="open" class="second" hidden>Open in pact</a>
+<script>
+  // Fill these in once pact is in the stores. The "Get pact" button stays hidden until then.
+  const APP_STORE = '';
+  const PLAY_STORE = '';
+
+  const code = new URLSearchParams(location.search).get('c');
+  const store = /android/i.test(navigator.userAgent) ? PLAY_STORE : APP_STORE;
+  const show = (id, href) => { const a = document.getElementById(id); a.href = href; a.hidden = false; };
+  if (code) {
+    if (store) show('store', store);
+    show('open', 'pact://invite/' + encodeURIComponent(code));
+  } else {
+    document.getElementById('title').textContent = 'This link isn’t complete';
+    document.getElementById('text').textContent = 'Ask your friend to send their invite again.';
+  }
+</script>
+</body>
+</html>

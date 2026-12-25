@@ -2,10 +2,10 @@ import { useEffect, useState } from 'react';
 import { Pressable, Share, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import * as Clipboard from 'expo-clipboard';
-import * as Linking from 'expo-linking';
 import { ShareIcon } from '@/components/icons';
 import { Button, Card, ErrorText, Screen, T } from '@/components/ui';
-import { supabase } from '@/lib/supabase';
+import { inviteLink } from '@/lib/invite';
+import { friendlyError, supabase } from '@/lib/supabase';
 import { color } from '@/lib/theme';
 
 // "Who will hold you to it?" — shares a one-time invite link.
@@ -29,16 +29,16 @@ export default function Invite() {
         return;
       }
       const { data, error: err } = await supabase.rpc('create_invite');
-      if (err) setError(err.message);
+      if (err) setError(friendlyError(err));
       else setCode(data as string);
     })();
   }, []);
 
-  const link = code ? Linking.createURL(`/invite/${code}`) : '';
+  const link = code ? inviteLink(code) : '';
 
   const share = () => {
     if (!link) return;
-    Share.share({ message: `Hold me to it on ledger: ${link}` });
+    Share.share({ message: `Hold me to it on pact: ${link}` });
   };
 
   const copy = async () => {

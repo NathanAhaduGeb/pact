@@ -3,7 +3,7 @@ import { TextInput, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import { Button, ErrorText, Screen, T } from '@/components/ui';
 import { useSession } from '@/lib/session';
-import { supabase } from '@/lib/supabase';
+import { friendlyError, supabase } from '@/lib/supabase';
 import { color, font, shadow } from '@/lib/theme';
 
 // First run: what partners will see you as.
@@ -21,10 +21,15 @@ export default function Name() {
       return;
     }
     setBusy(true);
-    const { error: err } = await supabase.from('profiles').update({ display_name: clean.slice(0, 40) }).eq('id', session?.user.id ?? '');
-    if (err) {
+    const { data, error: err } = await supabase
+      .from('profiles')
+      .update({ display_name: clean.slice(0, 40) })
+      .eq('id', session?.user.id ?? '')
+      .select('id');
+    // An update that matches no row isn't an error to Supabase; without this the screen just comes back.
+    if (err || !data?.length) {
       setBusy(false);
-      setError(err.message);
+      setError(err ? friendlyError(err) : 'Couldn’t find your profile to save the name.');
       return;
     }
     await refreshProfile();
@@ -34,7 +39,7 @@ export default function Name() {
   return (
     <Screen edges={['top', 'bottom']} style={{ paddingHorizontal: 16 }}>
       <View style={{ paddingHorizontal: 4, paddingTop: 64, gap: 8 }}>
-        <T weight="semibold" size={28}>What should partners call you?</T>
+        <T weight="semibold" size={28}>What should friends call you?</T>
         <T tone={color.grey} style={{ lineHeight: 22 }}>This is the name they see next to your commitments.</T>
       </View>
       <TextInput
@@ -46,7 +51,7 @@ export default function Name() {
         textContentType="name"
         autoFocus
         onSubmitEditing={save}
-        style={{ marginTop: 28, height: 56, borderRadius: 18, backgroundColor: color.card, paddingHorizontal: 18, fontFamily: font.semibold, fontSize: 18, color: color.ink, ...shadow.card }}
+        style={{ marginTop: 28, height: 56, borderRadius: 18, backgroundColor: color.card, paddingHorizontal: 18, ...font.semibold, fontSize: 18, color: color.ink, ...shadow.card }}
       />
       <View style={{ marginTop: 10 }}><ErrorText>{error}</ErrorText></View>
       <View style={{ flex: 1 }} />

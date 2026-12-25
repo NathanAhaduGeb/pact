@@ -6,9 +6,11 @@ import * as WebBrowser from 'expo-web-browser';
 import * as Linking from 'expo-linking';
 import Svg, { Path, Rect } from 'react-native-svg';
 import { Button, ErrorText, Screen, T } from '@/components/ui';
+import { Rock } from '@/components/rock';
 import { WelcomeArt } from '@/components/WelcomeArt';
-import { supabase, supabaseConfigured } from '@/lib/supabase';
-import { color } from '@/lib/theme';
+import { friendlyError, supabase, supabaseConfigured } from '@/lib/supabase';
+import { color, headingFont } from '@/lib/theme';
+import { PRIVACY_URL, TERMS_URL } from '@/lib/flags';
 
 function AppleLogo() {
   return (
@@ -60,10 +62,10 @@ export default function Welcome() {
       if (err) throw err;
       // Apple only shares the name the first time, so keep it.
       const name = [credential.fullName?.givenName, credential.fullName?.familyName].filter(Boolean).join(' ');
-      if (name && data.user) await supabase.from('profiles').update({ display_name: name }).eq('id', data.user.id);
+      if (name && data.user) await supabase.from('profiles').update({ display_name: name.slice(0, 40) }).eq('id', data.user.id);
     } catch (e) {
       const code = (e as { code?: string }).code;
-      if (code !== 'ERR_REQUEST_CANCELED') setError(e instanceof Error ? e.message : 'Sign in failed.');
+      if (code !== 'ERR_REQUEST_CANCELED') setError(friendlyError(e, 'Couldn’t sign in with Apple. Try again.'));
     } finally {
       setBusy(null);
     }
@@ -86,7 +88,7 @@ export default function Welcome() {
       const { error: exchangeError } = await supabase.auth.exchangeCodeForSession(code);
       if (exchangeError) throw exchangeError;
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Sign in failed.');
+      setError(friendlyError(e, 'Couldn’t sign in with Google. Try again.'));
     } finally {
       setBusy(null);
     }
@@ -95,12 +97,13 @@ export default function Welcome() {
   return (
     <Screen edges={['top', 'bottom']} style={{ paddingHorizontal: 24 }}>
       <View style={{ alignItems: 'center', paddingTop: 64 }}>
-        <View style={{ flexDirection: 'row', alignItems: 'flex-start' }} accessibilityLabel="ldgr">
-          <T weight="semibold" size={76} style={{ letterSpacing: -3.6, lineHeight: 80 }}>ldgr</T>
-          <T weight="medium" size={16} style={{ marginLeft: 5, marginTop: 14 }}>™</T>
+        {/* The logo lockup: the rock, then "pact" in Raleway. */}
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 16 }} accessible accessibilityRole="header" accessibilityLabel="pact">
+          <View style={{ marginTop: 14 }}><Rock width={74} /></View>
+          <T size={68} style={{ ...headingFont, letterSpacing: -1.5, lineHeight: 80 }}>pact</T>
         </View>
         <View style={{ marginTop: 72 }}><WelcomeArt /></View>
-        <T weight="medium" size={16} tone={color.grey} style={{ marginTop: 6 }}>Accountability Made Easy.</T>
+        <T weight="medium" size={16} tone={color.grey} style={{ marginTop: 4, letterSpacing: -0.1, textAlign: 'center' }}>Accountability made easy.</T>
       </View>
 
       <View style={{ flex: 1 }} />
@@ -110,7 +113,7 @@ export default function Welcome() {
       ) : null}
       <View style={{ gap: 10, marginTop: 8 }}>
         {appleAvailable ? (
-          <Button label="Continue with Apple" icon={<AppleLogo />} busy={busy === 'apple'} onPress={withApple} />
+          <Button label="Continue with Apple" height={52} icon={<AppleLogo />} busy={busy === 'apple'} onPress={withApple} style={{ borderRadius: 14, shadowOpacity: 0, elevation: 0, backgroundColor: color.ink }} />
         ) : null}
         <Button
           label="Continue with Google"
@@ -118,19 +121,23 @@ export default function Welcome() {
           icon={<GoogleLogo />}
           busy={busy === 'google'}
           onPress={withGoogle}
-          style={{ backgroundColor: color.card, borderWidth: 1, borderColor: color.outline }}
+          height={52}
+          style={{ backgroundColor: color.card, borderWidth: 1, borderColor: color.outline, borderRadius: 14 }}
         />
         <Button
           label="Continue with email"
           kind="secondary"
           icon={<MailIcon />}
           onPress={() => router.push('/sign-in')}
-          style={{ backgroundColor: color.card, borderWidth: 1, borderColor: color.outline }}
+          height={52}
+          style={{ backgroundColor: color.card, borderWidth: 1, borderColor: color.outline, borderRadius: 14 }}
         />
+        <ErrorText>{error}</ErrorText>
       </View>
-      <ErrorText>{error}</ErrorText>
       <T size={13} tone={color.grey} style={{ textAlign: 'center', marginTop: 18, marginBottom: 8, lineHeight: 19 }}>
-        By continuing you agree to the <T size={13} weight="medium">[TERMS]</T> and <T size={13} weight="medium">[PRIVACY POLICY]</T>.
+        By continuing you agree to the{' '}
+        <T size={13} weight="medium" accessibilityRole="link" onPress={() => TERMS_URL && WebBrowser.openBrowserAsync(TERMS_URL)}>Terms</T> and{' '}
+        <T size={13} weight="medium" accessibilityRole="link" onPress={() => PRIVACY_URL && WebBrowser.openBrowserAsync(PRIVACY_URL)}>Privacy Policy</T>.
       </T>
     </Screen>
   );

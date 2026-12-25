@@ -1,10 +1,10 @@
 # Minimal Supabase CLI config. Run `supabase init` if you want the full file,
 # then keep these function settings.
-project_id = "ldgr"
+project_id = "pact"
 
 [auth]
-site_url = "ldgr://"
-additional_redirect_urls = ["ldgr://**", "exp://**"]
+site_url = "pact://"
+additional_redirect_urls = ["pact://**", "exp://**"]
 
 [auth.email]
 enable_signup = true
@@ -12,7 +12,7 @@ otp_length = 6
 
 [auth.external.apple]
 enabled = true
-client_id = "com.ldgr.app"
+client_id = "com.nathangeb.pact"
 secret = "env(SUPABASE_AUTH_EXTERNAL_APPLE_SECRET)"
 
 [auth.external.google]
@@ -27,7 +27,5 @@ verify_jwt = false
 [functions.cron]
 verify_jwt = false
 
-# Stripe sends people back through payments?bounce=... without a session; every other
-# action in it checks the user's token itself.
-[functions.payments]
+[functions.push]
 verify_jwt = false

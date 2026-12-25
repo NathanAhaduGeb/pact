@@ -1,13 +1,15 @@
 import { useState } from 'react';
-import { Pressable, ScrollView, TextInput, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { BackIcon } from '@/components/icons';
 import { Avatar, Button, Card, ErrorText, Label, Loading, Screen, T, TierWord } from '@/components/ui';
-import { api, type PartnerHistoryRow, type PartnerSummary } from '@/lib/api';
-import { firstName, isoDate, money, range, shortDate } from '@/lib/format';
+import { MessagePhoto } from '@/components/MessagePhoto';
+import { SafetySheet } from '@/components/SafetySheet';
+import { api, type Message, type PartnerHistoryRow, type PartnerSummary } from '@/lib/api';
+import { clock, dayLabel, firstName, isoDate, money, range, shortDate } from '@/lib/format';
 import { useUserId } from '@/lib/session';
-import { supabase } from '@/lib/supabase';
-import { color, font } from '@/lib/theme';
+import { friendlyError, supabase } from '@/lib/supabase';
+import { color } from '@/lib/theme';
 import { useLoad, useNow } from '@/lib/useLoad';
 
 type DayState = 'kept' | 'moved' | 'missed' | 'none';
@@ -17,20 +19,25 @@ export default function Partner() {
   const router = useRouter();
   const me = useUserId();
   const now = useNow(30000);
-  const [message, setMessage] = useState('');
   const [sent, setSent] = useState<string | null>(null);
+  const [more, setMore] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const { data } = useLoad<{ partner: PartnerSummary | null; history: PartnerHistoryRow[] }>(async () => {
-    const [partners, history] = await Promise.all([api.partners(), api.partnerHistory(id)]);
-    return { partner: partners.find((p) => p.id === id) ?? null, history };
-  }, [id]);
+  const { data, error: loadError, reload } = useLoad<{ partner: PartnerSummary | null; history: PartnerHistoryRow[]; messages: Message[] }>(async () => {
+    const [partners, history, messages] = await Promise.all([
+      api.partners(),
+      api.partnerHistory(id),
+      // A preview only: if messages can't load, the rest of the page still shows.
+      api.messages(me, id, null).catch(() => [] as Message[]),
+    ]);
+    return { partner: partners.find((p) => p.id === id) ?? null, history, messages };
+  }, [id, me]);
 
-  if (!data) return <Screen><Loading /></Screen>;
+  if (!data) return <Screen>{loadError ? <View style={{ padding: 16 }}><ErrorText onRetry={reload}>{loadError}</ErrorText></View> : <Loading />}</Screen>;
   if (!data.partner) {
     return (
       <Screen style={{ padding: 20 }}>
-        <T tone={color.grey}>This person isn’t one of your partners any more.</T>
+        <T tone={color.grey}>This person isn’t one of your friends any more.</T>
       </Screen>
     );
   }
@@ -49,25 +56,31 @@ export default function Partner() {
       : rows.some((r) => r.result === 'kept') ? 'kept' : 'none';
     return { date: key, state };
   });
-  const resolved = data.history.filter((h) => h.result !== 'open');
+  // Settled only: a check-in still waiting for confirmation isn't kept or missed yet.
+  const resolved = data.history.filter((h) => h.result === 'kept' || h.result === 'missed');
   const keptCount = resolved.filter((h) => h.result === 'kept').length;
   const notes = data.history.filter((h) => h.note);
 
+  // A reply to what they're on now, so it lands in your messages with them (and doesn't use up the 3).
   const cheer = async (text: string) => {
+    if (!live) return;
     setError(null);
-    const { error: err } = await supabase.rpc('send_cheer', { p_to: p.id, p_message: text, p_occurrence: live?.occurrence_id ?? null });
-    if (err) setError(err.message);
+    const { error: err } = await supabase.rpc('send_message', { p_with: p.id, p_circle: null, p_body: text, p_occurrence: live.occurrence_id });
+    if (err) setError(friendlyError(err));
     else {
       setSent(text);
-      setMessage('');
+      reload();
     }
   };
 
   return (
     <Screen edges={['top', 'bottom']}>
-      <View style={{ paddingHorizontal: 8, paddingTop: 4 }}>
+      <View style={{ paddingHorizontal: 8, paddingTop: 4, flexDirection: 'row', justifyContent: 'space-between' }}>
         <Pressable accessibilityLabel="Back" onPress={() => router.back()} style={{ width: 44, height: 44, alignItems: 'center', justifyContent: 'center' }}>
           <BackIcon />
+        </Pressable>
+        <Pressable accessibilityRole="button" accessibilityHint="Report, remove or block" onPress={() => setMore(true)} style={{ minHeight: 44, justifyContent: 'center', paddingHorizontal: 12 }}>
+          <T weight="medium" tone={color.grey}>More</T>
         </Pressable>
       </View>
       <ScrollView contentContainerStyle={{ paddingBottom: 16 }}>
@@ -82,16 +95,17 @@ export default function Partner() {
         {live ? (
           <Card style={{ marginHorizontal: 16, padding: 16, gap: 12 }}>
             <View style={{ gap: 4 }}>
-              <T weight="semibold" size={12} tone={color.accent}>Happening now</T>
-              <T weight="semibold" size={24} style={{ letterSpacing: -0.5 }}>{live.title}</T>
-              <T size={13} tone={color.grey}>{range(live.starts_at, live.ends_at)}</T>
+              <T weight="semibold" size={22} style={{ letterSpacing: -0.5, lineHeight: 26 }}>{live.title}</T>
+              <View style={{ flexDirection: 'row', flexWrap: 'wrap' }}>
+                <T size={13} tone={color.grey}>{range(live.starts_at, live.ends_at)}</T>
+                <T size={13} tone={color.grey}>{` · ${startedAgo(now - Date.parse(live.starts_at))}`}</T>
+              </View>
             </View>
             {live.stake_kind !== 'none' ? (
-              <View style={{ backgroundColor: color.fill, borderRadius: 12, paddingVertical: 10, paddingHorizontal: 12, flexDirection: 'row', justifyContent: 'space-between' }}>
-                <T size={13} weight="semibold">
-                  {live.stake_kind === 'duel' ? (live.stake_partner === me ? 'Your duel' : 'A duel') : live.stake_kind === 'pot' && live.stake_partner === me ? `Your ${money(live.stake_cents)} is in the pot` : `${money(live.stake_cents)} on it`}
+              <View style={{ paddingTop: 12, borderTopWidth: 0.5, borderTopColor: color.hairline, alignItems: 'center' }}>
+                <T size={13} tone={color.soft} style={{ textAlign: 'center' }}>
+                  {live.stake_kind === 'duel' ? (live.stake_partner === me ? 'Your duel' : 'A duel') : live.stake_kind === 'pot' && live.stake_partner === me ? `Your ${money(live.stake_cents)} is on it` : live.stake_kind === 'pot' ? `${money(live.stake_cents * 2)} pot on it` : `${money(live.stake_cents)} on it`}
                 </T>
-                <T size={13}>{live.stake_kind === 'pot' && live.stake_partner === me ? 'You confirm it' : ''}</T>
               </View>
             ) : null}
             <Button label={sent ? `Sent: “${sent}”` : 'Send encouragement'} height={50} disabled={!!sent} onPress={() => cheer('You’ve got this.')} />
@@ -112,19 +126,37 @@ export default function Partner() {
                   flex: 1,
                   aspectRatio: 1,
                   borderRadius: 4,
-                  backgroundColor: d.state === 'kept' ? color.ink : d.state === 'moved' ? color.ring : d.state === 'none' ? color.track : 'transparent',
+                  backgroundColor: d.state === 'kept' ? color.solid : d.state === 'moved' ? color.ring : d.state === 'none' ? color.track : 'transparent',
                   borderWidth: d.state === 'missed' ? 1.5 : 0,
-                  borderColor: color.ink,
+                  borderColor: color.solid,
                 }}
               />
             ))}
           </View>
           <View style={{ flexDirection: 'row', gap: 14 }}>
-            <Legend swatch={{ backgroundColor: color.ink }} label="Kept" />
+            <Legend swatch={{ backgroundColor: color.solid }} label="Kept" />
             <Legend swatch={{ backgroundColor: color.ring }} label="Moved" />
-            <Legend swatch={{ borderWidth: 1.5, borderColor: color.ink }} label="Missed" />
+            <Legend swatch={{ borderWidth: 1.5, borderColor: color.solid }} label="Missed" />
           </View>
         </View>
+
+        {data.messages.length > 0 ? (
+          <View style={{ marginHorizontal: 16, marginTop: 20, gap: 10 }}>
+            <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline' }}>
+              <Label>Messages</Label>
+              <Pressable hitSlop={10} onPress={() => router.push({ pathname: '/chat/[id]', params: { id: p.id } })}>
+                <T size={13} weight="semibold" tone={color.grey}>See all</T>
+              </Pressable>
+            </View>
+            {/* The last three, oldest first, like the end of the conversation. */}
+            <Pressable onPress={() => router.push({ pathname: '/chat/[id]', params: { id: p.id } })} style={({ pressed }) => ({ gap: 6, opacity: pressed ? 0.7 : 1 })}>
+              {data.messages.slice(0, 3).reverse().map((m) => <MiniBubble key={m.id} m={m} mine={m.sender === me} />)}
+              <T size={11} tone={color.muted} style={{ alignSelf: data.messages[0].sender === me ? 'flex-end' : 'flex-start', marginHorizontal: 6 }}>
+                {dayLabel(data.messages[0].created_at)} · {clock(new Date(data.messages[0].created_at))}
+              </T>
+            </Pressable>
+          </View>
+        ) : null}
 
         {notes.length > 0 ? (
           <View style={{ marginHorizontal: 16, marginTop: 20, gap: 10 }}>
@@ -137,22 +169,44 @@ export default function Partner() {
             ))}
           </View>
         ) : null}
-        <View style={{ paddingHorizontal: 20, paddingTop: 10 }}><ErrorText>{error}</ErrorText></View>
       </ScrollView>
 
-      <View style={{ paddingHorizontal: 16, paddingTop: 8, paddingBottom: 8, flexDirection: 'row', gap: 8 }}>
-        <TextInput
-          value={message}
-          onChangeText={setMessage}
-          placeholder={`Message ${name}`}
-          placeholderTextColor={color.muted}
-          maxLength={280}
-          returnKeyType="send"
-          onSubmitEditing={() => message.trim() && cheer(message.trim())}
-          style={{ flex: 1, height: 44, borderRadius: 22, backgroundColor: color.card, paddingHorizontal: 16, fontFamily: font.regular, fontSize: 15, color: color.ink, borderWidth: 1, borderColor: color.hairline }}
-        />
+      {/* "Send encouragement" errors, just above the message box. */}
+      <ErrorText style={{ marginHorizontal: 16, marginTop: 8 }}>{error}</ErrorText>
+      {/* Looks like a message box; opens your messages with them. */}
+      <View style={{ paddingHorizontal: 16, paddingTop: 8, paddingBottom: 8 }}>
+        <Pressable
+          accessibilityRole="button"
+          onPress={() => router.push({ pathname: '/chat/[id]', params: { id: p.id } })}
+          style={({ pressed }) => ({ height: 44, borderRadius: 22, backgroundColor: color.card, paddingHorizontal: 16, justifyContent: 'center', borderWidth: 1, borderColor: color.hairline, opacity: pressed ? 0.7 : 1 })}
+        >
+          <T tone={color.muted}>Message {name}</T>
+        </Pressable>
       </View>
+      <SafetySheet target={more ? { id: p.id, name: p.display_name, friend: true } : null} onClose={() => setMore(false)} onGone={() => router.back()} />
     </Screen>
+  );
+}
+
+// A message as it looks in the conversation, smaller, for the preview on this page.
+function MiniBubble({ m, mine }: { m: Message; mine: boolean }) {
+  return (
+    <View
+      style={{
+        alignSelf: mine ? 'flex-end' : 'flex-start', maxWidth: '80%', gap: 3,
+        paddingVertical: 8, paddingHorizontal: 13, borderRadius: 17,
+        backgroundColor: mine ? color.track : color.card,
+        borderWidth: mine ? 0 : StyleSheet.hairlineWidth, borderColor: color.hairline,
+      }}
+    >
+      {m.task_title ? (
+        <View style={{ borderLeftWidth: 2, borderLeftColor: color.ring, paddingLeft: 7 }}>
+          <T size={12} weight="medium" tone={color.grey} numberOfLines={1}>{m.task_title}</T>
+        </View>
+      ) : null}
+      {m.image_path ? <View style={{ marginHorizontal: -7, marginTop: 1 }}><MessagePhoto m={m} width={140} radius={11} /></View> : null}
+      {m.body ? <T size={14} tone={color.messageInk} numberOfLines={3} style={{ lineHeight: 19 }}>{m.body}</T> : null}
+    </View>
   );
 }
 
@@ -163,4 +217,12 @@ function Legend({ swatch, label }: { swatch: object; label: string }) {
       <T size={12} tone={color.grey}>{label}</T>
     </View>
   );
+}
+
+function startedAgo(ms: number): string {
+  const min = Math.max(0, Math.round(ms / 60000));
+  if (min < 1) return 'just started';
+  if (min < 60) return `started ${min} min ago`;
+  const h = Math.floor(min / 60);
+  return `started ${h} hr${h === 1 ? '' : 's'} ago`;
 }

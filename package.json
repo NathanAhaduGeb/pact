@@ -1,17 +1,18 @@
 {
-  "name": "ldgr",
+  "name": "pact",
   "version": "0.1.0",
   "main": "expo-router/entry",
   "private": true,
   "scripts": {
     "start": "expo start",
     "ios": "expo run:ios",
+    "ios:simulator": "expo run:ios --device generic --configuration Debug --no-bundler --output .expo/ios-simulator && expo run:ios --binary .expo/ios-simulator/pact.app",
     "android": "expo run:android",
     "typecheck": "tsc --noEmit",
     "lint": "expo lint"
   },
   "dependencies": {
-    "@expo-google-fonts/inter": "^0.4.2",
+    "@expo-google-fonts/raleway": "^0.4.2",
     "@react-native-community/datetimepicker": "9.2.1",
     "@stripe/stripe-react-native": "0.81.0",
     "@supabase/supabase-js": "^2.119.2",
@@ -19,11 +20,17 @@
     "expo-apple-authentication": "~58.0.3",
     "expo-clipboard": "~58.0.4",
     "expo-constants": "~58.0.16",
+    "expo-dev-client": "~58.0.21",
+    "expo-device": "~58.0.5",
+    "expo-file-system": "~58.0.17",
     "expo-font": "~58.0.12",
     "expo-haptics": "~58.0.8",
+    "expo-image-manipulator": "~58.0.16",
+    "expo-image-picker": "~58.0.10",
     "expo-linear-gradient": "~58.0.4",
     "expo-linking": "~58.0.17",
     "expo-localization": "~58.0.5",
+    "expo-notifications": "~58.1.9",
     "expo-router": "~58.0.32",
     "expo-splash-screen": "~58.0.14",
     "expo-sqlite": "~58.0.18",
@@ -39,6 +46,8 @@
   },
   "devDependencies": {
     "@types/react": "~19.3.0",
+    "eslint": "^9.39.5",
+    "eslint-config-expo": "^58.0.4",
     "typescript": "~6.0.3"
   }
 }

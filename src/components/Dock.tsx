@@ -15,16 +15,21 @@ type TabBarProps = {
   navigateToTab: (routeKey: string) => void;
 };
 
+const DOCK_HEIGHT = 60;
+const dockBottom = (bottomInset: number) => Math.max(bottomInset, 12) + 4;
+// Space a screen leaves at its bottom so its last content sits 8px above the dock.
+export const dockClearance = (bottomInset: number) => dockBottom(bottomInset) + DOCK_HEIGHT + 8;
+
 // The floating three-tab dock from the designs.
 export function Dock({ state, navigateToTab }: TabBarProps) {
   const insets = useSafeAreaInsets();
   const current = state.routes[state.index]?.name;
   return (
-    <View pointerEvents="box-none" style={{ position: 'absolute', left: 0, right: 0, bottom: Math.max(insets.bottom, 12) + 4, alignItems: 'center' }}>
+    <View pointerEvents="box-none" style={{ position: 'absolute', left: 0, right: 0, bottom: dockBottom(insets.bottom), alignItems: 'center' }}>
       <View
         style={[
           {
-            height: 60,
+            height: DOCK_HEIGHT,
             paddingHorizontal: 6,
             borderRadius: 30,
             backgroundColor: 'rgba(255,255,255,0.96)',

@@ -3,12 +3,12 @@ import { View } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import * as Haptics from 'expo-haptics';
 import { Confetti } from '@/components/Confetti';
-import { ArrowIcon, CheckIcon } from '@/components/icons';
-import { Button, Card, Loading, Row, Screen, T, TierWord } from '@/components/ui';
+import { Rock } from '@/components/rock';
+import { Button, Card, Details, ErrorText, Loading, Row, Screen, T, TierWord } from '@/components/ui';
 import { api, type OccurrenceDetail } from '@/lib/api';
-import { clock, firstName, joinNames, money } from '@/lib/format';
+import { amount, audience, clock, firstName, joinNames, money } from '@/lib/format';
 import { useUserId } from '@/lib/session';
-import { color, shadow } from '@/lib/theme';
+import { color } from '@/lib/theme';
 import type { Stats } from '@/lib/types';
 import { useLoad } from '@/lib/useLoad';
 
@@ -16,7 +16,7 @@ export default function Kept() {
   const { id = '' } = useLocalSearchParams<{ id?: string }>();
   const router = useRouter();
   const me = useUserId();
-  const { data } = useLoad<{ detail: OccurrenceDetail | null; stats: Stats }>(async () => {
+  const { data, error, reload } = useLoad<{ detail: OccurrenceDetail | null; stats: Stats }>(async () => {
     const [detail, stats] = await Promise.all([api.occurrence(id), api.stats()]);
     return { detail, stats };
   }, [id]);
@@ -25,22 +25,45 @@ export default function Kept() {
     Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => undefined);
   }, []);
 
-  if (!data?.detail) return <Screen><Loading /></Screen>;
+  if (!data?.detail) {
+    return (
+      <Screen edges={['top', 'bottom']} style={{ padding: 16 }}>
+        {error ? <ErrorText onRetry={reload}>{error}</ErrorText> : <Loading />}
+        {error ? <Button label="Done" onPress={() => router.replace('/')} style={{ marginTop: 'auto' }} /> : null}
+      </Screen>
+    );
+  }
   const { detail, stats } = data;
   const mine = detail.participants.find((p) => p.user_id === me);
   const c = detail.commitment;
   const myStake = detail.stakes.find((s) => s.payer === me);
   const others = detail.participants.filter((p) => p.user_id !== me);
+  const told = audience(detail.viewers, detail.circles);
 
   let moneyLine: [string, string] | null = null;
-  if (c.stake_kind !== 'none' && myStake) {
-    moneyLine = ['Hold released', `${money(c.stake_kind === 'solo' ? c.stake_cents : c.stake_cents * 2)} · nothing charged`];
+  if (myStake?.status === 'released') {
+    moneyLine = ['Hold released', `${money(myStake.amount_cents)} · nothing charged`];
+  } else if (myStake?.status === 'held') {
+    moneyLine = ['Release pending', money(myStake.amount_cents)];
   }
   if (c.stake_kind === 'duel' && others[0]) {
     const them = firstName(others[0].name);
-    moneyLine = others[0].result === 'missed' ? ['Duel won', `${them} owes you`]
-      : others[0].result === 'kept' ? ['Duel', 'You both kept it']
-      : ['Duel', `Waiting on ${them}`];
+    const prize = c.duel_side === 'winner' && c.duel_terms ? ` · you get: ${c.duel_terms}`
+      : c.duel_side === 'loser' && c.duel_terms ? ` · ${them} gets: ${c.duel_terms}` : '';
+    if (c.duel_mode === 'count') {
+      const mineN = mine?.count ?? 0;
+      const theirsN = others[0].count ?? 0;
+      moneyLine = others[0].result === 'missed' ? ['Duel won', `${them} was out${prize}`]
+        : others[0].result === 'kept' && mine?.result === 'kept'
+          ? mineN > theirsN ? ['Duel won', `${mineN} to ${theirsN}${prize}`]
+            : mineN === theirsN ? ['Duel', `A tie: ${amount(mineN, c.duel_unit)} each`]
+            : ['Duel', `${them} won, ${theirsN} to ${mineN}`]
+          : ['Duel', `Waiting on ${them}`];
+    } else {
+      moneyLine = others[0].result === 'missed' ? ['Duel won', `${them} didn’t do it${prize}`]
+        : others[0].result === 'kept' ? ['Duel', 'You both did it. A draw']
+        : ['Duel', `Waiting on ${them}`];
+    }
   }
 
   const pct = stats.kept_pct ?? 0;
@@ -50,17 +73,15 @@ export default function Kept() {
   return (
     <Screen edges={['top', 'bottom']} style={{ paddingHorizontal: 16 }}>
       <View style={{ paddingTop: 96, alignItems: 'center', gap: 16 }}>
-        <View style={{ width: 72, height: 72 }}>
+        <View style={{ width: 104, height: 72, alignItems: 'center', justifyContent: 'center' }}>
           <Confetti />
-          <View style={[{ width: 72, height: 72, borderRadius: 36, backgroundColor: color.ink, alignItems: 'center', justifyContent: 'center' }, shadow.button]}>
-            <CheckIcon size={34} width={3} tint={color.paper} />
-          </View>
+          <Rock width={104} />
         </View>
         <T weight="semibold" size={34} style={{ letterSpacing: -0.8 }}>Kept</T>
-        <T tone={color.grey}>{c.title} · finished {clock(new Date(mine?.checked_at ?? Date.now()))}</T>
+        <T tone={color.grey}>{c.title}{mine?.checked_at ? ` · finished ${clock(new Date(mine.checked_at))}` : ''}</T>
       </View>
 
-      <Card style={{ marginTop: 32 }}>
+      <Details style={{ marginTop: 32 }}>
         {moneyLine ? (
           <Row first>
             <T tone={color.grey}>{moneyLine[0]}</T>
@@ -68,27 +89,27 @@ export default function Kept() {
           </Row>
         ) : null}
         <Row first={!moneyLine}>
-          <T tone={color.grey}>{detail.viewers.length ? `${joinNames(detail.viewers.map(firstName))} ${detail.viewers.length === 1 ? 'was' : 'were'} told` : 'Recorded'}</T>
+          <T tone={color.grey}>{told.length ? `${joinNames(told)} ${told.length === 1 ? 'was' : 'were'} told` : 'Recorded'}</T>
           <T weight="semibold">Just now</T>
         </Row>
         <Row>
           <T tone={color.grey}>Streak</T>
           <T weight="semibold">{stats.streak} {stats.streak === 1 ? 'day' : 'days'}</T>
         </Row>
-      </Card>
+      </Details>
 
       {stats.next_tier && target ? (
         <Card style={{ marginTop: 12, padding: 16, gap: 10 }}>
           <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
-            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 7 }}>
-              <TierWord tier={stats.tier} size={15} />
-              <ArrowIcon />
-              <TierWord tier={stats.next_tier} size={15} />
-            </View>
+            <T weight="semibold">
+              {stats.tier}
+              <T tone={color.soft}>{'  to  '}</T>
+              {stats.next_tier}
+            </T>
             <T size={13} tone={color.grey} style={{ fontVariant: ['tabular-nums'] }}>{pct}% of {target}%</T>
           </View>
           <View style={{ height: 4, borderRadius: 2, backgroundColor: color.track }}>
-            <View style={{ width: `${Math.min(100, pct)}%`, height: 4, borderRadius: 2, backgroundColor: color.ink }} />
+            <View style={{ width: `${Math.min(100, pct)}%`, height: 4, borderRadius: 2, backgroundColor: color.solid }} />
             <View style={{ position: 'absolute', left: `${target}%`, top: -4, width: 2, height: 12, borderRadius: 1, backgroundColor: color.soft }} />
           </View>
           <T size={13} tone={color.grey}>

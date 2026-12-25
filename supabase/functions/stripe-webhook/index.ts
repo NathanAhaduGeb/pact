@@ -1,5 +1,5 @@
-// Stripe webhook. Subscribe to: setup_intent.succeeded, account.updated,
-// payment_intent.canceled, payment_intent.payment_failed.
+// Stripe webhook. Subscribe to: setup_intent.succeeded, payment_intent.canceled,
+// payment_intent.payment_failed.
 import Stripe from 'npm:stripe@23';
 import { adminClient, json, stripe } from '../_shared/core.ts';
 
@@ -31,19 +31,16 @@ Deno.serve(async (req) => {
       }
       break;
     }
-    case 'account.updated': {
-      const account = event.data.object as Stripe.Account;
-      const enabled = Boolean(account.payouts_enabled) && account.capabilities?.transfers === 'active';
-      const { data } = await admin.from('profiles').update({ payouts_enabled: enabled }).eq('stripe_account_id', account.id).select('id');
-      if (enabled && data?.[0]) {
-        await admin.from('stakes').update({ transfer_status: 'pending' }).eq('recipient_user', data[0].id).eq('transfer_status', 'blocked');
-      }
-      break;
-    }
     case 'payment_intent.canceled': {
-      // Holds expire after about 7 days. If one lapses while still "held", record it.
+      // Holds expire after 4 to 7 days, depending on the card. If one lapses while still "held", record it.
       const pi = event.data.object as Stripe.PaymentIntent;
-      await admin.from('stakes').update({ status: 'expired' }).eq('payment_intent_id', pi.id).eq('status', 'held');
+      const { data: released, error } = await admin.rpc('finish_hold_release', { p_intent: pi.id });
+      if (error) throw error;
+      if (!released) {
+        const { error: expireError } = await admin.from('stakes').update({ status: 'expired' })
+          .eq('payment_intent_id', pi.id).eq('status', 'held');
+        if (expireError) throw expireError;
+      }
       break;
     }
     case 'payment_intent.payment_failed': {

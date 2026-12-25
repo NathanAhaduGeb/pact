@@ -3,7 +3,8 @@ import { Pressable, TextInput, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import { BackIcon } from '@/components/icons';
 import { Button, ErrorText, Screen, T } from '@/components/ui';
-import { supabase } from '@/lib/supabase';
+import { DEMO_EMAIL } from '@/lib/flags';
+import { friendlyError, supabase } from '@/lib/supabase';
 import { color, font, shadow } from '@/lib/theme';
 
 const inputStyle = {
@@ -11,18 +12,20 @@ const inputStyle = {
   borderRadius: 18,
   backgroundColor: color.card,
   paddingHorizontal: 18,
-  fontFamily: font.medium,
+  ...font.medium,
   fontSize: 17,
   color: color.ink,
   ...shadow.card,
 };
 
-// Email sign-in with a 6-digit code (no passwords).
+// Email sign-in with a 6-digit code (no passwords), except the demo account, which uses one.
 export default function SignIn() {
   const router = useRouter();
   const [email, setEmail] = useState('');
   const [code, setCode] = useState('');
+  const [password, setPassword] = useState('');
   const [sent, setSent] = useState(false);
+  const demo = email.trim().toLowerCase() === DEMO_EMAIL;
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -32,15 +35,27 @@ export default function SignIn() {
       setError('Enter your email address.');
       return;
     }
-    setBusy(true);
     setError(null);
+    if (demo) {
+      setSent(true); // straight to the password; no code is sent
+      return;
+    }
+    setBusy(true);
     const { error: err } = await supabase.auth.signInWithOtp({ email: address, options: { shouldCreateUser: true } });
     setBusy(false);
-    if (err) setError(err.message);
+    if (err) setError(friendlyError(err, 'Couldn’t send a code to that address. Check it and try again.'));
     else setSent(true);
   };
 
   const verify = async () => {
+    if (demo) {
+      setBusy(true);
+      setError(null);
+      const { error: err } = await supabase.auth.signInWithPassword({ email: DEMO_EMAIL, password });
+      setBusy(false);
+      if (err) setError(friendlyError(err, 'That password didn’t work.'));
+      return;
+    }
     if (code.trim().length < 6) {
       setError('Enter the 6-digit code from the email.');
       return;
@@ -49,7 +64,7 @@ export default function SignIn() {
     setError(null);
     const { error: err } = await supabase.auth.verifyOtp({ email: email.trim().toLowerCase(), token: code.trim(), type: 'email' });
     setBusy(false);
-    if (err) setError('That code didn’t work. Check it, or send a new one.');
+    if (err) setError(friendlyError(err, 'That code didn’t work. Check it, or send a new one.'));
   };
 
   return (
@@ -58,9 +73,9 @@ export default function SignIn() {
         <BackIcon />
       </Pressable>
       <View style={{ paddingHorizontal: 4, paddingTop: 16, gap: 8 }}>
-        <T weight="semibold" size={28}>{sent ? 'Check your email' : 'Continue with email'}</T>
+        <T weight="semibold" size={28}>{sent ? (demo ? 'Enter the password' : 'Check your email') : 'Continue with email'}</T>
         <T tone={color.grey} style={{ lineHeight: 22 }}>
-          {sent ? `We sent a 6-digit code to ${email.trim()}.` : 'We’ll email you a code. No password to remember.'}
+          {sent ? (demo ? 'This is the demo account.' : `We sent a 6-digit code to ${email.trim()}.`) : 'We’ll email you a code. No password to remember.'}
         </T>
       </View>
       <View style={{ marginTop: 28, gap: 12 }}>
@@ -76,6 +91,19 @@ export default function SignIn() {
             textContentType="emailAddress"
             autoFocus
             onSubmitEditing={send}
+            style={inputStyle}
+          />
+        ) : demo ? (
+          <TextInput
+            value={password}
+            onChangeText={setPassword}
+            placeholder="Password"
+            placeholderTextColor={color.muted}
+            secureTextEntry
+            autoCapitalize="none"
+            textContentType="password"
+            autoFocus
+            onSubmitEditing={verify}
             style={inputStyle}
           />
         ) : (
@@ -96,8 +124,8 @@ export default function SignIn() {
       </View>
       <View style={{ flex: 1 }} />
       <View style={{ gap: 10, paddingBottom: 8 }}>
-        <Button label={sent ? 'Sign in' : 'Send code'} busy={busy} onPress={sent ? verify : send} />
-        {sent ? <Button label="Use a different email" kind="quiet" height={44} onPress={() => { setSent(false); setCode(''); }} /> : null}
+        <Button label={sent ? 'Sign in' : 'Send code'} busy={busy} onPress={sent ? verify : send} style={{ backgroundColor: color.ink }} />
+        {sent ? <Button label="Use a different email" kind="quiet" height={44} onPress={() => { setSent(false); setCode(''); setPassword(''); }} /> : null}
       </View>
     </Screen>
   );

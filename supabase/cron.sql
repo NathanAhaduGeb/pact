@@ -5,17 +5,20 @@
 create extension if not exists pg_cron;
 create extension if not exists pg_net;
 
-select vault.create_secret('YOUR-CRON-SECRET', 'ldgr_cron_secret');
+select vault.create_secret('YOUR-CRON-SECRET', 'pact_cron_secret');
+-- Used by the push_on_activity trigger to reach the push function.
+select vault.create_secret('https://YOUR-PROJECT.supabase.co/functions/v1', 'pact_functions_url');
 
+-- Every 5 minutes: new days, card holds, overdue check-ins, reminders and badges.
 select cron.schedule(
-  'ldgr-every-15-minutes',
-  '*/15 * * * *',
+  'pact-every-5-minutes',
+  '*/5 * * * *',
   $$
   select net.http_post(
-    url := 'https://YOUR-PROJECT.supabase.co/functions/v1/cron',
+    url := (select decrypted_secret from vault.decrypted_secrets where name = 'pact_functions_url') || '/cron',
     headers := jsonb_build_object(
       'Content-Type', 'application/json',
-      'x-cron-secret', (select decrypted_secret from vault.decrypted_secrets where name = 'ldgr_cron_secret')
+      'x-cron-secret', (select decrypted_secret from vault.decrypted_secrets where name = 'pact_cron_secret')
     ),
     body := '{}'::jsonb
   );
